@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>成语接龙（单机版）</title>
+<style>
+:root{
+  --bg:#0b1020; --card:#0f1633; --text:#e7ecff; --muted:#a6b0d8;
+  --accent:#6ea8fe; --accent2:#9ad0ff; --border:#223057; --danger:#ff9aa2; --ok:#9cff99;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC","Microsoft YaHei";
+  background: radial-gradient(1000px 700px at 20% -10%, #1a2a6c 0%, transparent 50%),
+              radial-gradient(900px 600px at 100% 10%, #162447 0%, transparent 50%), #0b1020;
+  color:var(--text);
+}
+.container{max-width:960px; margin:6vh auto; padding:0 16px}
+h1{margin:0 0 12px; font-size:clamp(26px,4vw,40px)}
+.card{
+  background:linear-gradient(180deg, rgba(255,255,255,.03), transparent);
+  border:1px solid var(--border); border-radius:18px; padding:16px; box-shadow:0 10px 30px rgba(0,0,0,.25);
+}
+.row{display:flex; gap:12px; align-items:center; flex-wrap:wrap}
+label{color:var(--muted); font-size:14px}
+select, input[type="text"], textarea, button{
+  background:#0d1430; color:var(--text); border:1px solid var(--border); border-radius:12px; padding:10px 12px; outline:none;
+}
+input[type="text"]{min-width:240px; font-size:18px; letter-spacing:2px}
+textarea{width:100%; min-height:90px; resize:vertical}
+button{background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#0b0f1d; font-weight:700; cursor:pointer}
+button:active{transform:translateY(1px)}
+.badge{display:inline-block; padding:2px 8px; border-radius:999px; background:#0b122c; border:1px solid var(--border); color:var(--muted); font-size:12px}
+.kv{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px}
+.kv .box{background:#0b122c; border:1px solid var(--border); border-radius:12px; padding:10px}
+.kv .val{font-size:20px; font-weight:800}
+.log{margin-top:12px; background:#0b122c; border:1px dashed var(--border); border-radius:12px; padding:12px; max-height:300px; overflow:auto}
+.tag{display:inline-block; padding:6px 10px; border-radius:999px; background:#0f1633; border:1px solid var(--border); margin:4px 6px 0 0}
+.ok{color:var(--ok)} .err{color:var(--danger)}
+hr{border:none; border-top:1px dashed var(--border); margin:14px 0}
+.small{font-size:12px; color:var(--muted)}
+.em{color:var(--accent2); font-weight:700}
+</style>
+</head>
+<body>
+<main class="container">
+  <h1>成语接龙 <span class="badge">离线 · 单文件 · 人机对战</span></h1>
+
+  <section class="card">
+    <div class="row">
+      <label>先手：</label>
+      <select id="first"><option value="player">我先</option><option value="cpu">电脑先</option></select>
+      <label>难度：</label>
+      <select id="level">
+        <option value="normal">普通（随机）</option>
+        <option value="smart">较强（优先卡手）</option>
+      </select>
+      <button id="startBtn">开始新局</button>
+      <span id="status" class="small"></span>
+    </div>
+
+    <div class="kv" style="margin-top:10px">
+      <div class="box"><div class="val" id="needChar">-</div><div class="small">当前需要首字</div></div>
+      <div class="box"><div class="val" id="roundNum">0</div><div class="small">回合数</div></div>
+      <div class="box"><div class="val" id="score">0 : 0</div><div class="small">比分（你 : 电脑）</div></div>
+      <div class="box"><div class="val" id="choices">-</div><div class="small">可选成语（电脑视角）</div></div>
+    </div>
+
+    <hr>
+
+    <div class="row">
+      <input id="input" type="text" placeholder="在此输入你的成语（四个汉字）" maxlength="8" />
+      <button id="submitBtn">出题</button>
+      <button id="hintBtn">提示</button>
+      <button id="passBtn">我认输</button>
+    </div>
+    <div id="msg" class="small" style="margin-top:6px"></div>
+
+    <div class="log" id="history"></div>
+
+    <hr>
+    <details>
+      <summary>➕ 自定义补充词库（每行一个成语）</summary>
+      <textarea id="customDict" placeholder="例如：&#10;亡羊补牢&#10;水落石出"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="applyDict">应用到本局</button>
+        <span class="small">注：词库越大，电脑可选项越多，难度越高。</span>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+/** ======= 基础成语库（节选，常见 & 分布广，约200条） =======
+ * 仅用于离线演示；你可在下方“自定义词库”里追加更多。
+ */
+const BASE_IDIOMS = `
+按部就班 安居乐业 安然无恙 按图索骥 百发百中 百感交集 百花齐放 百里挑一 百折不挠 班门弄斧 半途而废 背水一战 杯弓蛇影 笨鸟先飞 本末倒置 闭门造车 兵不厌诈 兵荒马乱
+波澜不惊 不寒而栗 不可救药 不可思议 不拘小节 不期而遇 不求甚解 不三不四 不同凡响 不言而喻 不约而同 不知所措 不胜枚举 不速之客
+财大气粗 才高八斗 草木皆兵 层出不穷 差强人意 长驱直入 长治久安 畅所欲言 唇枪舌剑 出类拔萃 出人头地 出神入化 吹毛求疵 垂涎三尺
+打草惊蛇 大公无私 大惊小怪 大快人心 大器晚成 大显身手 大义凛然 大张旗鼓 呆若木鸡 代代相传 单刀直入 旦夕祸福 当机立断
+得过且过 德高望重 等量齐观 雕虫小技 掉以轻心 东奔西走 东倒西歪 东山再起 洞若观火 独当一面 独树一帜
+耳濡目染 耳目一新 发人深省 发扬光大 发号施令 防患未然 飞黄腾达 丰功伟绩 风驰电掣 风花雪月 风调雨顺 风雨同舟 逢凶化吉
+各抒己见 各执一词 根深蒂固 功德圆满 供不应求 勾心斗角 孤注一掷 刻不容缓 姑息养奸 孤掌难鸣 古色古香 寡不敌众
+关怀备至 观者如云 光明磊落 鬼斧神工
+汗流浃背 含糊其辞 含辛茹苦 翰林学士 好高骛远 好景不长 合情合理 赫赫有名 恨铁不成钢 轰轰烈烈 厚积薄发 后来居上
+胡言乱语 胡作非为 花好月圆 胡思乱想 悔不当初 混为一谈 火冒三丈 祸不单行
+积少成多 兼容并包 将功赎罪 将心比心 见机行事 见义勇为 见多识广 江郎才尽
+娇生惯养 洁身自好 节外生枝 津津有味 锦上添花 进退两难 精兵强将 精打细算 精益求精 井井有条
+惊天动地 举一反三 巨细无遗 开门见山 慷慨解囊 刻骨铭心 苦口婆心 夸夸其谈
+滥竽充数 劳逸结合 老当益壮 老马识途 雷厉风行 厉兵秣马 力不从心 力挽狂澜 励精图治 藜藿不羁
+两全其美 令人发指 另辟蹊径 路不拾遗 路见不平 落井下石
+马到成功 买椟还珠 蟒袍玉带 忙中出错 忘恩负义 毛遂自荐 眉开眼笑 面面俱到 名副其实 名列前茅 明察秋毫 明目张胆
+磨杵成针 墨守成规 目不转睛 目瞪口呆 木已成舟
+难能可贵 囊中取物 能屈能伸 怒发冲冠 拍案叫绝 迫不及待 蓬勃发展
+七上八下 七嘴八舌 旗开得胜 齐心协力 其乐融融 千钧一发 千载难逢 前车之鉴 前赴后继 前所未有 潜移默化 强词夺理
+巧夺天工 轻而易举 青梅竹马 青云直上 情同手足 穷兵黩武 穷追不舍 求之不得
+群策群力 然后再说 人浮于事 人杰地灵 人尽其才 人山人海 日新月异 日以继夜
+如火如荼 如虎添翼 如鱼得水 如释重负 弱不禁风
+三顾茅庐 三思而行 三令五申 森罗万象 升堂入室 莘莘学子 神机妙算 生龙活虎 胜友如云 诗情画意 十拿九稳 十全十美
+势不可挡 事半功倍 事与愿违 手不释卷 手忙脚乱 审时度势 熟能生巧
+水滴石穿 水落石出 司空见惯 四通八达 松柏长青 随机应变
+所向披靡 索然无味 踏实肯干 贪得无厌 贪生怕死 探囊取物
+天翻地覆 天高云淡 天花乱坠 天衣无缝 甜言蜜语 铁面无私
+同甘共苦 同心协力 童叟无欺 统筹兼顾 头头是道 推陈出新
+万古长青 万无一失 望穿秋水 危言耸听 微不足道 文质彬彬 稳中求进 闻名遐迩
+无动于衷 无独有偶 无可厚非 无可奈何 无与伦比 舞文弄墨 物竞天择
+昔日重来 喜气洋洋 喜闻乐见 细水长流 狭路相逢 闲云野鹤 鲜为人知
+相辅相成 相见恨晚 相形见绌 相得益彰 心旷神怡 心领神会 心照不宣
+信口开河 星火燎原 兴高采烈 形影不离 雄心勃勃 虚怀若谷 胸有成竹
+循序渐进 雪中送炭
+咬牙切齿 摇旗呐喊 洋洋得意 言过其实 言而有信 眼花缭乱 眼疾手快 眼高手低 眼明手快
+一帆风顺 一见钟情 一鸣惊人 一诺千金 一清二楚 一日千里 一丝不苟
+因地制宜 因小失大 因势利导 饮水思源
+迎刃而解 影影绰绰 应接不暇 忧心忡忡 有口皆碑 有条不紊 有目共睹 有备无患
+与日俱增 与众不同 与人为善 语重心长
+源远流长 月黑风高 云淡风轻
+再接再厉 在所不辞 斩钉截铁 张灯结彩 张弛有度 招兵买马 照本宣科
+振奋人心 振臂一呼 蒸蒸日上 政通人和 执迷不悟 执子之手
+众志成城 诸事顺遂 追本溯源 走马观花 左右逢源
+`.trim().split(/\s+/);
+
+/* =========== 游戏状态 =========== */
+let dict = new Set(BASE_IDIOMS);
+let used = new Set();
+let turn = 'player'; // 'player' | 'cpu'
+let needChar = '';   // 当前必须的首字（空表示不限）
+let roundNum = 0;
+let score = { player: 0, cpu: 0 };
+let level = 'normal';
+
+/* =========== DOM =========== */
+const $ = s => document.querySelector(s);
+const needCharEl = $('#needChar');
+const roundEl = $('#roundNum');
+const scoreEl = $('#score');
+const choicesEl = $('#choices');
+const statusEl = $('#status');
+const inputEl = $('#input');
+const msgEl = $('#msg');
+const historyEl = $('#history');
+
+/* =========== 工具函数 =========== */
+const isChinese4 = s => /^[\u4e00-\u9fa5]{4}$/.test(s);
+const firstChar = s => s[0];
+const lastChar  = s => s[s.length-1];
+
+function resetGame(starter='player'){
+  used = new Set();
+  turn = starter;
+  needChar = '';
+  roundNum = 0;
+  msg('');
+  historyEl.innerHTML = '';
+  updateHUD();
+  if(turn==='cpu'){ cpuMove(true); } // 电脑先手
+}
+
+function msg(t, type=''){
+  msgEl.innerHTML = t ? `<span class="${type}">${t}</span>` : '';
+}
+
+function pushHistory(owner, word){
+  const chip = document.createElement('span');
+  chip.className = 'tag';
+  chip.textContent = (owner==='player'?'你：':'电脑：') + word;
+  historyEl.appendChild(chip);
+  historyEl.scrollTop = historyEl.scrollHeight;
+}
+
+function updateHUD(){
+  needCharEl.textContent = needChar || '任意';
+  roundEl.textContent = roundNum;
+  scoreEl.textContent = `${score.player} : ${score.cpu}`;
+  const n = countChoices(needChar);
+  choicesEl.textContent = n>=0 ? n : '-';
+  statusEl.textContent = `当前：${turn==='player'?'你出':'电脑出'}（规则：下一成语首字 = 上一成语末字）`;
+}
+
+/* =========== 规则&词库 =========== */
+function countChoices(ch){
+  if(!ch) return dict.size - used.size;
+  let n=0;
+  for(const w of dict){
+    if(!used.has(w) && firstChar(w)===ch) n++;
+  }
+  return n;
+}
+function pickWord(ch){
+  // 从可用成语中选一个：普通=随机，较强=尽量让对手无路可走
+  const candidates = [];
+  for(const w of dict){
+    if(!used.has(w) && (!ch || firstChar(w)===ch)) candidates.push(w);
+  }
+  if(candidates.length===0) return null;
+
+  if(level==='smart'){
+    // 选择“出招后让对手可选项最少”的词
+    let best = null, bestScore = Infinity;
+    for(const w of candidates){
+      const nextCh = lastChar(w);
+      let cnt = 0;
+      for(const v of dict){
+        if(!used.has(v) && v!==w && firstChar(v)===nextCh) cnt++;
+      }
+      if(cnt < bestScore){ best = w; bestScore = cnt; }
+    }
+    return best;
+  }else{
+    // 随机
+    return candidates[Math.floor(Math.random()*candidates.length)];
+  }
+}
+
+function validPlayerWord(word){
+  if(!isChinese4(word)) return '成语需为四个中文汉字';
+  if(used.has(word))    return '该成语已使用';
+  if(!dict.has(word))   return '不在词库中（可在下方追加词库后再试）';
+  if(needChar && firstChar(word)!==needChar) return `此回合需以 “${needChar}” 开头`;
+  return '';
+}
+
+/* =========== 回合流程 =========== */
+function playerMove(){
+  const raw = inputEl.value.trim().replace(/\s+/g,'');
+  const err = validPlayerWord(raw);
+  if(err){ msg(err,'err'); return; }
+
+  // 玩家成功出招
+  used.add(raw);
+  roundNum++;
+  pushHistory('player', raw);
+  msg('漂亮！轮到电脑…','ok');
+
+  needChar = lastChar(raw);
+  updateHUD();
+  inputEl.value = '';
+
+  setTimeout(()=>cpuMove(false), 350);
+}
+
+function cpuMove(isFirst){
+  // 电脑出招
+  const ch = needChar || null;
+  const w = pickWord(ch);
+  if(!w){
+    // 电脑无路：你赢
+    msg('电脑无路可走，你赢啦！🎉','ok');
+    score.player++;
+    updateHUD();
+    turn = 'player';
+    return;
+  }
+  used.add(w);
+  roundNum++;
+  pushHistory('cpu', w);
+  needChar = lastChar(w);
+  msg(isFirst ? `电脑先手：${w}` : `电脑出：${w}，轮到你以 “${needChar}” 开头`,'');
+  updateHUD();
+  turn = 'player';
+}
+
+/* =========== 事件绑定 =========== */
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  level = document.getElementById('level').value;
+  const starter = document.getElementById('first').value;
+  resetGame(starter);
+  turn = (starter==='player') ? 'player' : 'cpu';
+});
+
+document.getElementById('submitBtn').addEventListener('click', ()=>{
+  if(turn!=='player'){ msg('现在该电脑出牌哦~','err'); return; }
+  playerMove();
+});
+inputEl.addEventListener('keydown', e=>{
+  if(e.key==='Enter'){ e.preventDefault(); document.getElementById('submitBtn').click(); }
+});
+
+document.getElementById('hintBtn').addEventListener('click', ()=>{
+  if(!needChar){ msg('首回合不限字，随便来一个常见成语吧~',''); return; }
+  const n = countChoices(needChar);
+  msg(`提示：以 “${needChar}” 开头的可用成语约有 ${n} 个。`,``);
+});
+
+document.getElementById('passBtn').addEventListener('click', ()=>{
+  msg('你选择了认输，本局电脑获胜。','err');
+  score.cpu++; updateHUD();
+});
+
+document.getElementById('applyDict').addEventListener('click', ()=>{
+  const text = document.getElementById('customDict').value;
+  const added = [];
+  text.split(/\n+/).map(s=>s.trim()).filter(Boolean).forEach(w=>{
+    w = w.replace(/\s+/g,'');
+    if(isChinese4(w)){ dict.add(w); added.push(w); }
+  });
+  msg(`已添加 ${added.length} 条自定义成语到本局词库。`,'ok');
+  updateHUD();
+});
+
+/* 初始 */
+resetGame('player');
+</script>
+</body>
+</html>
